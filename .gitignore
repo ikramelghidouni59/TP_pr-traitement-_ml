@@ -21,8 +21,6 @@ coverage.xml
 .dmypy.json
 dmypy.json
 .pytest_cache/
-data/*.csv
-outputs/
 anaconda_projects/
 .DS_Store
 Thumbs.db
