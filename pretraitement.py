@@ -1,8 +1,8 @@
-"""# **PART 1 — Introduction to the Dataset**"""
-
+# **PART 1 — Introduction to the Dataset**
 # Imports for Anaconda/Jupyter (packages in requirements.txt)
 
 import numpy as np
+np.random.seed(42)
 import pandas as pd
 import seaborn as sns
 import matplotlib.pyplot as plt
@@ -18,6 +18,8 @@ df.dtypes
 import os
 os.makedirs("outputs/figures", exist_ok=True)
 
+
+
 # Separate numerical / categorical columns
 num_cols = df.select_dtypes(include=["number"]).columns.tolist()
 cat_cols = df.select_dtypes(exclude=["number"]).columns.tolist()
@@ -28,7 +30,7 @@ print("Catégorielles:", cat_cols)
 # Check for missing values
 df.isnull().sum().sort_values(ascending=False)
 
-"""# **PART 2 — Data Cleaning**"""
+# **PART 2 — Data Cleaning**
 
 missing_counts = df.isnull().sum().sort_values(ascending=False)
 missing_counts
@@ -52,6 +54,15 @@ to_drop
 df_clean = df.drop(columns=to_drop)
 df_clean.shape
 
+print("\n=== IMPUTATION RESULTS ===")
+print("Numerical columns:", num_cols)
+print("Categorical columns:", cat_cols)
+
+# Print null sums before imputation
+print("\nMissing values BEFORE imputation:")
+print(df_clean.isnull().sum().sort_values(ascending=False))
+
+
 # Verify that the columns were successfully removed
 num_cols = df_clean.select_dtypes(include=["number"]).columns.tolist()
 cat_cols = df_clean.select_dtypes(exclude=["number"]).columns.tolist()
@@ -73,7 +84,21 @@ df_imputed.isnull().sum().sort_values(ascending=False)
 cat_imputer = SimpleImputer(strategy="most_frequent")
 df_imputed[cat_cols] = cat_imputer.fit_transform(df_imputed[cat_cols])
 
-df_imputed.isnull().sum().sort_values(ascending=False)
+# Print null sums after imputation
+print("\nMissing values AFTER imputation:")
+print(df_imputed.isnull().sum().sort_values(ascending=False))
+
+# Print specific imputation values used
+print("\nMedians used for numerical columns:")
+for col in num_cols:
+    print(f"{col}: {df_imputed[col].median():.2f}")
+
+print("\nModes used for categorical columns:")
+for col in cat_cols:
+    mode_val = df_imputed[col].mode()[0] if not df_imputed[col].mode().empty else "No mode"
+    print(f"{col}: {mode_val}")
+
+print("=== END IMPUTATION RESULTS ===\n")
 
 # Select numerical variables to analyze
 candidate_outliers = [c for c in ["Age", "Fare", "SibSp", "Parch"] if c in df_imputed.columns]
@@ -92,7 +117,9 @@ for col in replace_cols + remove_cols:
     plt.figure(figsize=(6,3))
     sns.boxplot(x=df_imputed[col])
     plt.title(f"Boxplot - {col} (avant)")
+    plt.savefig(f"outputs/figures/boxplot_avant_{col.lower()}.png")
     plt.show()
+    plt.close()
 
 # IQR function
 import pandas as pd
@@ -130,14 +157,27 @@ print("Lignes avant:", before)
 print("Lignes après :", after)
 print("Lignes supprimées:", before - after)
 
+# Plot missing values after imputation (should be zero)
+plt.figure(figsize=(10,6))
+missing_counts_after = df_out.isnull().sum()
+missing_counts_after[missing_counts_after > 0].plot(kind='barh')
+plt.title('Missing Values AFTER Imputation')
+plt.xlabel('Number of Missing Values')
+plt.tight_layout()
+plt.savefig('outputs/figures/missing_values_after.png')
+plt.show()
+plt.close()
+
 # Boxplots after (verification)
 for col in replace_cols + remove_cols:
     plt.figure(figsize=(6,3))
     sns.boxplot(x=df_out[col])
     plt.title(f"Boxplot - {col} (après)")
+    plt.savefig(f"outputs/figures/boxplot_apres_{col.lower()}.png")
     plt.show()
+    plt.close()
 
-"""# **Part 3: Data Transformation**"""
+# **Part 3: Data Transformation**
 
 # Identify categorical columns
 cat_cols = df_out.select_dtypes(exclude=["number"]).columns.tolist()
@@ -145,23 +185,16 @@ cat_cols
 
 # One-hot encoding (nominales: Sex, Embarked)
 df_encoded = pd.get_dummies(df_out, columns=["Sex", "Embarked"], drop_first=False)
-df_encoded.head()
+print("df_encoded.head():")
+print(df_encoded.head())
+print()
 
-# Choice of the "Pclass" column
+# Pclass is already numeric (1,2,3) - no encoding needed
 col_classe = "Pclass"
-df_out[col_classe].head()
+print(f"Pclass head: {df_out[col_classe].head()}")
+print("Pclass is already ordinal numeric.")
 
-# Ordinal encoding as 1/2/3
 df_encoded = df_out.copy()
-
-mapping = {
-    "1ère classe": 1, "1ere classe": 1, "1st class": 1, "First": 1, "1": 1, 1: 1,
-    "2ème classe": 2, "2eme classe": 2, "2nd class": 2, "Second": 2, "2": 2, 2: 2,
-    "3ème classe": 3, "3eme classe": 3, "3rd class": 3, "Third": 3, "3": 3, 3: 3
-}
-
-df_encoded[col_classe] = df_encoded[col_classe].map(mapping)
-
 df_encoded[col_classe].head()
 
 # Normalization: Identify numerical columns to transform
@@ -212,9 +245,12 @@ for col in compare_cols:
     sns.histplot(df_standard[col], kde=True, bins=30)
     plt.title(f"{col} - Standard (Z-score)")
 
+    plt.tight_layout()
+    plt.savefig(f"outputs/figures/histogram_{col.lower()}_compare.png")
     plt.show()
+    plt.close()
 
-"""# **Part 4: Handling Imbalanced Data**"""
+# **Part 4: Handling Imbalanced Data**
 
 # Identify class imbalance
 
@@ -261,5 +297,20 @@ except ValueError as e:
     smote = SMOTE(random_state=42, k_neighbors=3)
     X_smote, y_smote = smote.fit_resample(X_smote_input, y)
 
+# Save final datasets
+df_out.to_csv("outputs/df_out_cleaned.csv", index=False)
+df_standard.to_csv("outputs/df_standard_scaled.csv", index=False)
+pd.concat([X_smote, y_smote], axis=1).to_csv("outputs/X_y_smote_balanced.csv", index=False)
+pd.concat([X_under, y_under], axis=1).to_csv("outputs/X_y_undersampled.csv", index=False)
+
+print("Datasets sauvés dans outputs/")
+
 # 4) Result
-y.value_counts(), y_smote.value_counts()
+print("Classe originale:", y.value_counts())
+print("SMOTE:", y_smote.value_counts())
+print("Undersample:", y_under.value_counts())
+
+if __name__ == "__main__":
+    print("\\n=== PRÉPROCESSING TERMINÉ ===")
+    print("Fichiers générés dans outputs/figures/ et outputs/")
+    print("Commande utilisée: python pretraitement.py")
